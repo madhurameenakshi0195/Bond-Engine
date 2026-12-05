@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.*;
 
+/** One-command end-to-end run: prices the sample file, prints schedules for one bond, then benchmarks. */
 public final class Demo {
     public static void main(String[] args) throws Exception {
         Path csv = Path.of(args.length > 0 ? args[0] : "data/sample_bonds.csv");
@@ -15,18 +16,22 @@ public final class Demo {
         BatchPricer batch = new BatchPricer(engine);
 
         System.out.println("=== Sample evaluation: " + items.size() + " bonds from " + csv + " ===");
-        System.out.printf("%-36s %12s %12s %10s %9s %8s %9s%n",
-                "id", "clean/100", "dirty/100", "accrued", "YTM %", "ModDur", "Convex");
-        for (BatchPricer.Outcome o : batch.priceAll(items)) {
+        RiskAnalyzer riskAnalyzer = new RiskAnalyzer(engine);
+        System.out.printf("%-36s %12s %12s %10s %9s %8s %9s %10s%n",
+                "id", "clean/100", "dirty/100", "accrued", "YTM %", "ModDur", "Convex", "DV01/100");
+        List<BatchPricer.Outcome> outcomes = batch.priceAll(items);
+        for (int i = 0; i < outcomes.size(); i++) {
+            BatchPricer.Outcome o = outcomes.get(i);
             if (o.error() != null) {
-                System.out.printf("%-36s  REJECTED: %s%n", o.id(), o.error());
+                System.out.printf("%-36s  REJECTED%s: %s%n", o.id(), o.errorField() == null ? "" : " [field: " + o.errorField() + "]", o.error());
             } else {
                 PricingResult r = o.result();
-                System.out.printf("%-36s %12s %12s %10s %9.4f %8.4f %9.3f%n", o.id(),
+                double dv01 = riskAnalyzer.analyze(items.get(i).terms(), items.get(i).settlement(), r, List.of()).dv01Per100();
+                System.out.printf("%-36s %12s %12s %10s %9.4f %8.4f %9.3f %10.6f%n", o.id(),
                         r.cleanPrice().setScale(4, java.math.RoundingMode.HALF_EVEN),
                         r.dirtyPrice().setScale(4, java.math.RoundingMode.HALF_EVEN),
                         r.accruedInterest().setScale(4, java.math.RoundingMode.HALF_EVEN),
-                        r.yieldToMaturity() * 100, r.modifiedDuration(), r.convexity());
+                        r.yieldToMaturity() * 100, r.modifiedDuration(), r.convexity(), dv01);
             }
         }
 
@@ -37,7 +42,32 @@ public final class Demo {
                     p.paymentDate(), p.couponAmount().setScale(4, java.math.RoundingMode.HALF_EVEN),
                     p.principal().setScale(2, java.math.RoundingMode.HALF_EVEN));
         }
+        marketData(engine, items);
         benchmark();
+    }
+
+    // ------------------------------------------------------------------ market data
+
+    private static void marketData(PricingEngine engine, List<BatchPricer.Item> items) {
+        Path path = Path.of("data/market_data.csv");
+        if (!Files.exists(path)) return;
+        CsvMarketDataProvider provider = CsvMarketDataProvider.fromFile(path);
+        System.out.println("\n=== Market data (" + path + ": " + provider.rowsRead() + " rows, "
+                + provider.latestAll().size() + " bonds, " + provider.rejected().size() + " rejected) ===");
+        for (CsvMarketDataProvider.Rejected r : provider.rejected())
+            System.out.printf("rejected line %d: %s%n", r.line(), r.reason());
+        MarketDataPricer pricer = new MarketDataPricer(provider, engine);
+        for (BatchPricer.Item it : items) {
+            if (provider.latest(it.id()).isEmpty()) continue;
+            try {
+                MarketDataPricer.Priced p = pricer.price(it.id(), it.terms(), it.settlement());
+                System.out.printf("%-24s basis=%-10s clean=%s YTM=%.4f%% observed=%s source=%s%n", it.id(), p.basis(),
+                        p.result().cleanPrice().setScale(4, java.math.RoundingMode.HALF_EVEN),
+                        p.result().yieldToMaturity() * 100, p.quote().observedAt(), p.quote().source());
+            } catch (PricingException e) {
+                System.out.printf("%-24s REJECTED [field: %s]: %s%n", it.id(), e.field(), e.getMessage());
+            }
+        }
     }
 
     // ------------------------------------------------------------------ benchmark
@@ -77,6 +107,40 @@ public final class Demo {
         long ok = out.stream().filter(o -> o.error() == null).count();
         System.out.printf("parallel batch (%d worker threads): %,d requests (%,d ok) in %.2fs -> %,.0f bonds/sec%n",
                 Runtime.getRuntime().availableProcessors(), big.size(), ok, sec, big.size() / sec);
+
+        scaling(book, bp);
+    }
+
+    /**
+     * Same workload priced one-by-one on the calling thread vs batch-parallel; median of several runs, warm cache.
+     */
+    private static void scaling(List<BatchPricer.Item> book, BatchPricer bp) {
+        System.out.println("\n--- sequential vs parallel batch (warm cache, median of 7 runs, cores="
+                + Runtime.getRuntime().availableProcessors() + ") ---");
+        System.out.printf("%8s | %14s %14s %12s | %14s %14s %12s%n", "bonds",
+                "seq total", "seq avg/bond", "seq bonds/s", "par total", "par avg/bond", "par bonds/s");
+        for (int n : new int[]{1, 100, 10_000}) {
+            List<BatchPricer.Item> work = new ArrayList<>(n);
+            for (int i = 0; i < n; i++) work.add(book.get(i % book.size()));
+            double seq = median(7, () -> {
+                for (var it : work) bp.priceOrThrow(it);
+            });
+            double par = median(7, () -> bp.priceAll(work));
+            System.out.printf("%,8d | %11.1f us %11.2f us %,12.0f | %11.1f us %11.2f us %,12.0f%n", n,
+                    seq / 1e3, seq / 1e3 / n, n / (seq / 1e9), par / 1e3, par / 1e3 / n, n / (par / 1e9));
+        }
+    }
+
+    private static double median(int runs, Runnable r) {
+        r.run();                                                       // one untimed pass
+        double[] t = new double[runs];
+        for (int i = 0; i < runs; i++) {
+            long s0 = System.nanoTime();
+            r.run();
+            t[i] = System.nanoTime() - s0;
+        }
+        Arrays.sort(t);
+        return t[runs / 2];
     }
 
     private static long[] timeEach(List<BatchPricer.Item> items, BatchPricer bp) {

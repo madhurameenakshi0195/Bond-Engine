@@ -1,29 +1,32 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bond Pricing Engine</title>
-<style>
-  :root { --bg:#fafaf8; --fg:#1b1b1b; --muted:#666; --card:#fff; --line:#ddd; --accent:#1f5eff; --bad:#c0392b; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg:#16181d; --fg:#ececec; --muted:#9aa0a6; --card:#1f2229; --line:#333843; --accent:#6c93ff; --bad:#ff7b6b; }
-  }
-  body { margin:0; font:15px/1.5 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
-  main { max-width:960px; margin:0 auto; padding:24px 16px 64px; }
-  h1 { font-size:22px; margin:0 0 4px; } p.sub { color:var(--muted); margin:0 0 20px; }
-  form, .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
-  form { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; }
-  label { display:flex; flex-direction:column; font-size:12px; color:var(--muted); gap:4px; }
-  input, select { font:inherit; padding:7px 8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); }
-  button { grid-column:1/-1; padding:10px; font:inherit; font-weight:600; border:0; border-radius:8px; background:var(--accent); color:#fff; cursor:pointer; }
-  #out { margin-top:16px; display:grid; gap:16px; }
-  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; }
-  .kpi b { display:block; font-size:19px; } .kpi span { font-size:12px; color:var(--muted); }
-  .err { color:var(--bad); font-weight:600; }
-  .scroll { overflow-x:auto; } table { border-collapse:collapse; width:100%; font-size:13px; }
-  th, td { text-align:right; padding:5px 8px; border-bottom:1px solid var(--line); white-space:nowrap; } th:first-child, td:first-child { text-align:left; }
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bond Pricing Engine</title>
+  <style>
+    :root { --bg:#fafaf8; --fg:#1b1b1b; --muted:#666; --card:#fff; --line:#ddd; --accent:#1f5eff; --bad:#c0392b; }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg:#16181d; --fg:#ececec; --muted:#9aa0a6; --card:#1f2229; --line:#333843; --accent:#6c93ff; --bad:#ff7b6b; }
+    }
+    body { margin:0; font:15px/1.5 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
+    main { max-width:960px; margin:0 auto; padding:24px 16px 64px; }
+    h1 { font-size:22px; margin:0 0 4px; } p.sub { color:var(--muted); margin:0 0 20px; }
+    form, .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
+    form { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; }
+    label { display:flex; flex-direction:column; font-size:12px; color:var(--muted); gap:4px; }
+    input, select { font:inherit; padding:7px 8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); }
+    button { grid-column:1/-1; padding:10px; font:inherit; font-weight:600; border:0; border-radius:8px; background:var(--accent); color:#fff; cursor:pointer; }
+    #out { margin-top:16px; display:grid; gap:16px; }
+    .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; }
+    .kpi b { display:block; font-size:19px; } .kpi span { font-size:12px; color:var(--muted); }
+    .err { color:var(--bad); font-weight:600; }
+    h2 { font-size:15px; margin:0 0 8px; } .note { color:var(--muted); font-size:12px; margin:8px 0 0; }
+    .pos { color:#1a7f4b; } .neg { color:var(--bad); }
+    svg text { fill:var(--muted); font:11px system-ui, sans-serif; } svg .ax { stroke:var(--line); } svg .ln { fill:none; stroke:var(--accent); stroke-width:2; } svg .dot { fill:var(--accent); }
+    .scroll { overflow-x:auto; } table { border-collapse:collapse; width:100%; font-size:13px; }
+    th, td { text-align:right; padding:5px 8px; border-bottom:1px solid var(--line); white-space:nowrap; } th:first-child, td:first-child { text-align:left; }
+  </style>
 </head>
 <body>
 <main>
@@ -40,46 +43,138 @@
     <label>Settlement date<input name="settlement" type="date" value="2024-03-12" required></label>
     <label>Given<select name="mode"><option value="yield">Yield (0.0712 = 7.12%)</option><option value="cleanPrice">Clean price</option></select></label>
     <label>Value<input name="value" type="number" value="0.0712" step="any" required></label>
+    <label>Base demand (units)<input name="baseQuantity" type="number" value="1000" step="any" min="0"></label>
+    <label>Demand elasticity (assumption)<input name="demandElasticity" type="number" value="-1.5" step="any"></label>
+    <label>Bond id (market data)<input name="bondId" type="text" value="GSEC-7.26-2033"></label>
     <button type="submit">Price</button>
+    <button type="button" id="mkt" style="background:transparent;color:var(--accent);border:1px solid var(--accent)">Price from market data (uses bond id + settlement above)</button>
   </form>
   <div id="out"></div>
 </main>
 <script>
-const $ = (s) => document.querySelector(s);
-const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
-const fmt = (x, d = 4) => Number(x).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
+  const $ = (s) => document.querySelector(s);
+  const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
+  const fmt = (x, d = 4) => Number(x).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
 
-async function post(url, body) {
-  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const j = await r.json();
-  if (!r.ok) throw new Error(j.error || 'request failed');
-  return j;
-}
+  async function post(url, body) {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json();
+    if (!r.ok) { const e = new Error(j.error || 'request failed'); e.field = j.field; throw e; }
+    return j;
+  }
 
-$('#f').addEventListener('submit', async (ev) => {
-  ev.preventDefault();
-  const v = Object.fromEntries(new FormData(ev.target));
-  const terms = { faceValue: +v.faceValue, couponRate: +v.couponRate, frequency: +v.frequency,
-    issueDate: v.issueDate, maturityDate: v.maturityDate, dayCount: v.dayCount, businessDayConvention: v.businessDayConvention };
-  const req = { terms, settlement: v.settlement, [v.mode]: +v.value };
-  const out = $('#out'); out.replaceChildren();
-  try {
-    const [res, sched] = await Promise.all([post('/api/v1/price', req), post('/api/v1/schedule', terms)]);
+  const signed = (x, d = 4) => (x > 0 ? '+' : '') + fmt(x, d);
+  const cls = (x) => (x > 0 ? 'pos' : x < 0 ? 'neg' : '');
+
+  function termsOf(v) {
+    return { faceValue: +v.faceValue, couponRate: +v.couponRate, frequency: +v.frequency,
+      issueDate: v.issueDate, maturityDate: v.maturityDate, dayCount: v.dayCount, businessDayConvention: v.businessDayConvention };
+  }
+  function showError(out, e) {
+    const box = el('div', undefined, 'card err');
+    if (e.field) { box.append(el('div', 'Invalid request'), el('div', 'Field: ' + e.field), el('div', 'Error: ' + e.message)); }
+    else box.append(el('div', e.message));
+    out.append(box);
+  }
+  function kpis(items) {
     const k = el('div', undefined, 'card kpis');
-    [['Clean price', fmt(res.cleanPrice)], ['Dirty price', fmt(res.dirtyPrice)], ['Accrued', fmt(res.accruedInterest)],
-     ['Yield', fmt(res.yieldToMaturity * 100, 4) + '%'], ['Mod. duration', fmt(res.modifiedDuration)],
-     ['Convexity', fmt(res.convexity, 3)], ['Next coupon', res.nextCouponDate]].forEach(([l, val]) => {
-      const d = el('div', undefined, 'kpi'); d.append(el('b', val), el('span', l)); k.append(d); });
-    out.append(k);
+    items.forEach(([l, val]) => { const d = el('div', undefined, 'kpi'); d.append(el('b', val), el('span', l)); k.append(d); });
+    return k;
+  }
+  function table(headers, rows, title) {
+    const wrap = el('div', undefined, 'card scroll'); if (title) wrap.append(el('h2', title));
+    const t = el('table'); const head = el('tr'); headers.forEach(h => head.append(el('th', h))); t.append(head);
+    rows.forEach(cells => { const r = el('tr'); cells.forEach(c => r.append(c instanceof Node ? c : el('td', c))); t.append(r); });
+    wrap.append(t); return wrap;
+  }
+  const coloured = (x, d) => el('td', signed(x, d), cls(x));
 
-    const wrap = el('div', undefined, 'card scroll'); const t = el('table');
-    const head = el('tr'); ['Accrual start', 'Accrual end', 'Payment date', 'Coupon', 'Principal'].forEach(h => head.append(el('th', h)));
-    t.append(head);
-    sched.forEach(p => { const r = el('tr');
-      [p.accrualStart, p.accrualEnd, p.paymentDate, fmt(p.couponAmount), fmt(p.principal, 2)].forEach(c => r.append(el('td', c))); t.append(r); });
-    wrap.append(t); out.append(wrap);
-  } catch (e) { out.append(el('div', e.message, 'card err')); }
-});
+  function pricingCards(res) {
+    return kpis([['Clean price', fmt(res.cleanPrice)], ['Dirty price', fmt(res.dirtyPrice)], ['Accrued', fmt(res.accruedInterest)],
+      ['Yield', fmt(res.yieldToMaturity * 100, 4) + '%'], ['Mod. duration', fmt(res.modifiedDuration)],
+      ['Convexity', fmt(res.convexity, 3)], ['Next coupon', res.nextCouponDate]]);
+  }
+
+  function riskCards(rk) {
+    const out = [];
+    out.push(kpis([['DV01 per 100 face', fmt(rk.dv01Per100, 6)], ['DV01 for face ' + fmt(rk.faceValue, 0), fmt(rk.dv01PerFace, 4)],
+      ['Dirty price', fmt(rk.dirtyPrice)], ['Mod. duration', fmt(rk.modifiedDuration)]]));
+    const rows = rk.scenarios.map(s => s.error
+            ? [el('td', signed(s.shiftBps, 0) + ' bps'), el('td', fmt(s.newYield * 100, 3) + '%'), el('td', s.error), el('td', ''), el('td', ''), el('td', ''), el('td', '')]
+            : [el('td', signed(s.shiftBps, 0) + ' bps'), el('td', fmt(s.newYield * 100, 3) + '%'), el('td', fmt(s.cleanPrice)),
+              coloured(s.priceChange), coloured(s.priceChangePct, 2), el('td', signed(s.durationEstimateChange)), el('td', signed(s.durationConvexityEstimateChange))]);
+    const t = table(['Yield shift', 'New yield', 'Clean price', 'Price change', 'Change %', 'Duration-only est.', 'Duration+convexity est.'], rows,
+            'Risk analytics: parallel yield shifts (full reprice)');
+    t.append(el('p', 'DV01 = dirty price x modified duration x 0.0001. Each scenario is repriced through the engine; the two estimate columns show what the approximations would have said.', 'note'));
+    out.push(t); return out;
+  }
+
+  function demandCard(points, q0, eps) {
+    const wrap = el('div', undefined, 'card');
+    wrap.append(el('h2', 'Demand analysis: price vs estimated demand'));
+    const W = 560, H = 230, L = 58, R = 26, T = 22, B = 36, ns = 'http://www.w3.org/2000/svg';
+    const xs = points.map(p => p.price), ys = points.map(p => p.qty);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const sx = (x) => L + (x1 === x0 ? 0.5 : (x - x0) / (x1 - x0)) * (W - L - R);
+    const sy = (y) => T + (1 - (y1 === y0 ? 0.5 : (y - y0) / (y1 - y0))) * (H - T - B);
+    const svg = document.createElementNS(ns, 'svg'); svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('width', '100%'); svg.style.maxWidth = '620px'; svg.style.display = 'block';
+    const add = (tag, attrs, text) => { const n = document.createElementNS(ns, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (text !== undefined) n.textContent = text; svg.append(n); return n; };
+    add('line', { x1: L, y1: H - B, x2: W - R, y2: H - B, class: 'ax' }); add('line', { x1: L, y1: T, x2: L, y2: H - B, class: 'ax' });
+    add('polyline', { points: points.map(p => sx(p.price) + ',' + sy(p.qty)).join(' '), class: 'ln' });
+    points.forEach(p => { add('circle', { cx: sx(p.price), cy: sy(p.qty), r: 3.5, class: 'dot' });
+      add('text', { x: sx(p.price), y: H - B + 14, 'text-anchor': 'middle' }, fmt(p.price, 2)); });
+    add('text', { x: L - 6, y: sy(y1) + 4, 'text-anchor': 'end' }, fmt(y1, 0)); add('text', { x: L - 6, y: sy(y0) + 4, 'text-anchor': 'end' }, fmt(y0, 0));
+    add('text', { x: (L + W - R) / 2, y: H - 4, 'text-anchor': 'middle' }, 'clean price per 100'); add('text', { x: L, y: 12 }, 'estimated demand (units)');
+    wrap.append(svg);
+    wrap.append(table(['Yield shift', 'Clean price', 'Est. demand', 'Demand change %', 'Traded value change %'],
+            points.map(p => [el('td', signed(p.bps, 0) + ' bps'), el('td', fmt(p.price)), el('td', fmt(p.qty, 1)), coloured(p.qty / q0 * 100 - 100, 2), coloured(p.tv, 2)])));
+    wrap.append(el('p', `Model-based simulation, not observed investor demand: Q = Q0 x (P/P0)^e with Q0 = ${fmt(q0, 0)} and an assumed elasticity e = ${eps}. Change both inputs above.`, 'note'));
+    return wrap;
+  }
+
+  async function renderAll(v, req, out) {
+    const terms = termsOf(v);
+    const [res, sched, rk] = await Promise.all([post('/api/v1/price', req), post('/api/v1/schedule', terms),
+      post('/api/v1/risk', { ...req, shiftsBps: [-100, -50, 50, 100] })]);
+    out.append(pricingCards(res));
+    riskCards(rk).forEach(c => out.append(c));
+
+    const q0 = +v.baseQuantity, eps = +v.demandElasticity;
+    if (Number.isFinite(q0) && q0 > 0 && Number.isFinite(eps)) {
+      const shifts = [-100, -50, 0, 50, 100];
+      const sims = await Promise.all(shifts.map(b => post('/api/v1/elasticity', { terms, settlement: v.settlement,
+        baseYield: res.yieldToMaturity, newYield: res.yieldToMaturity + b / 10000, baseQuantity: q0, demandElasticity: eps }).catch(() => null)));
+      const pts = shifts.map((b, i) => sims[i] && { bps: b, price: sims[i].newCleanPrice, qty: sims[i].newQuantity, tv: sims[i].tradedValueChangePct }).filter(Boolean);
+      if (pts.length >= 2) { pts.sort((a, b) => a.price - b.price); out.append(demandCard(pts, q0, eps)); }
+    }
+    out.append(table(['Accrual start', 'Accrual end', 'Payment date', 'Coupon', 'Principal'],
+            sched.map(p => [p.accrualStart, p.accrualEnd, p.paymentDate, fmt(p.couponAmount), fmt(p.principal, 2)]), 'Cash flows'));
+  }
+
+  $('#f').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const v = Object.fromEntries(new FormData(ev.target));
+    const req = { terms: termsOf(v), settlement: v.settlement, [v.mode]: +v.value };
+    const out = $('#out'); out.replaceChildren();
+    try { await renderAll(v, req, out); } catch (e) { showError(out, e); }
+  });
+
+  $('#mkt').addEventListener('click', async () => {
+    const v = Object.fromEntries(new FormData($('#f')));
+    const out = $('#out'); out.replaceChildren();
+    try {
+      const m = await post('/api/v1/market/price', { bondId: v.bondId, terms: termsOf(v), settlement: v.settlement });
+      const q = m.quote;
+      const info = el('div', undefined, 'card');
+      info.append(el('h2', 'Market data'), el('div', `Bond ${q.bondId}: ${q.cleanPrice != null ? 'clean price ' + fmt(q.cleanPrice) : 'yield ' + fmt(q.yield * 100, 4) + '%'} ` +
+                      `(basis used: ${m.basis}), observed ${q.observedAt}, source ${q.source}.`),
+              el('p', 'Sample data from data/market_data.csv: illustrative values, not a live feed.', 'note'));
+      out.append(info);
+      const req = m.basis === 'cleanPrice' ? { terms: termsOf(v), settlement: v.settlement, cleanPrice: q.cleanPrice }
+              : { terms: termsOf(v), settlement: v.settlement, yield: q.yield };
+      await renderAll(v, req, out);
+    } catch (e) { showError(out, e); }
+  });
 </script>
 </body>
 </html>

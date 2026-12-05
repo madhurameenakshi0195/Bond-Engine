@@ -19,13 +19,13 @@ public final class PricingEngine {
 
     public PricingResult priceFromYield(BondTerms t, LocalDate settle, double ytm) {
         if (!(ytm >= Y_LOW && ytm <= Y_HIGH))
-            throw new PricingException("yield must be within [-50%, +500%]");
+            throw new PricingException("yield must be within [-50%, +500%]", "provide exactly one of yield or cleanPrice");
         return build(prepare(t, settle), ytm);
     }
 
     public PricingResult priceFromCleanPrice(BondTerms t, LocalDate settle, double cleanPer100) {
         if (!Double.isFinite(cleanPer100) || cleanPer100 <= 0)
-            throw new PricingException("clean price must be a positive finite number");
+            throw new PricingException("clean price must be a positive finite number", "provide exactly one of yield or cleanPrice");
         Prepared p = prepare(t, settle);
         return build(p, solve(p, cleanPer100 + p.accrued));
     }
@@ -37,9 +37,9 @@ public final class PricingEngine {
     // ---------------------------------------------------------------- internals
 
     private Prepared prepare(BondTerms t, LocalDate settle) {
-        if (settle == null) throw new PricingException("settlement date is required");
-        if (settle.isBefore(t.issueDate())) throw new PricingException("settlement is before issue date");
-        if (!settle.isBefore(t.maturityDate())) throw new PricingException("settlement must be before maturity");
+        if (settle == null) throw new PricingException("settlement date is required", "provide exactly one of yield or cleanPrice");
+        if (settle.isBefore(t.issueDate())) throw new PricingException("settlement is before issue date", "provide exactly one of yield or cleanPrice");
+        if (!settle.isBefore(t.maturityDate())) throw new PricingException("settlement must be before maturity", "provide exactly one of yield or cleanPrice");
 
         ScheduleCache.Schedule sch = cache.get(t);
         List<Period> ps = sch.periods();
@@ -82,7 +82,7 @@ public final class PricingEngine {
         double priceAtLo = e[0];
         eval(p, hi, e);
         if (target > priceAtLo || target < e[0])
-            throw new PricingException("price implies a yield outside [-50%, +500%]");
+            throw new PricingException("price implies a yield outside [-50%, +500%]", "provide exactly one of yield or cleanPrice");
 
         double y = Math.min(Math.max(p.guess, lo), hi);
         for (int i = 0; i < MAX_ITER; i++) {
@@ -95,7 +95,7 @@ public final class PricingEngine {
             if (!(next > lo && next < hi)) next = 0.5 * (lo + hi);   // Newton left the bracket -> bisect
             y = next;
         }
-        throw new PricingException("yield solver did not converge");
+        throw new PricingException("yield solver did not converge", "provide exactly one of yield or cleanPrice");
     }
 
     private static PricingResult build(Prepared p, double y) {
