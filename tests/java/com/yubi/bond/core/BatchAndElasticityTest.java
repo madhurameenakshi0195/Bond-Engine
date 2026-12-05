@@ -74,5 +74,15 @@ class BatchAndElasticityTest {
         BondTerms t = bond("0.07", 2, "2020-01-15", "2030-01-15", DayCount.THIRTY_360);
         assertThrows(PricingException.class, () -> an.simulate(t, d("2024-01-15"), 0.07, 0.08, -1, -1));
         assertThrows(PricingException.class, () -> an.simulate(t, d("2024-01-15"), 0.07, 0.08, 10, Double.NaN));
+        assertThrows(PricingException.class,
+                () -> an.simulate(
+                        t,
+                        d("2024-01-15"),
+                        0.07,
+                        0.08,
+                        0,
+                        -1.5
+                )
+        );
     }
 }

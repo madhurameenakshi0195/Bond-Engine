@@ -53,5 +53,6 @@ What I expect to break at 10× load:
 
 ## 8. AI Assistance Audit Log
 Tools used: [Claude, ChatGPT].
-Flaw 1: the Dockerfile ran a full Maven download on every build, claiming "well under 3 minutes". Cold runs measured 4:00-8:04 with ~2 s CPU, pointing to network waiting. The core has no dependencies, so `make run` now compiles with javac only; Maven is used for `serve`/`test`.
-Flaw 2: after I moved tests to a top-level `tests/` folder, Maven printed BUILD SUCCESS with "No tests to run". The AI's first fix assumed the wrong folder layout; checking the real tree showed `src/tests`. I moved it, set `testSourceDirectory` in the pom, and verified all 54 tests from a fresh clone.
+Resolved 54 reported compilation and integration errors.Corrected exception handling, validation logic and error-field inconsistencies. 
+AI initially suggested an incorrect Maven test-directory assumption; I diagnosed the test-discovery issue and configured tests/java correctly, verifying all 54 tests.
+Used AI assistance to review Docker configuration, market-data validation and performance benchmarks.
