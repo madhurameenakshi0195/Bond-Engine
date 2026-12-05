@@ -31,7 +31,10 @@ public final class CsvMarketDataProvider implements MarketDataProvider {
         try {
             return new CsvMarketDataProvider(Files.readAllLines(path));
         } catch (IOException e) {
-            throw new PricingException("market data file could not be read: " + path, "provide exactly one of yield or cleanPrice");
+            throw new PricingException(
+                    "marketData",
+                    "market data file could not be read: " + path
+            );
         }
     }
 
@@ -51,7 +54,12 @@ public final class CsvMarketDataProvider implements MarketDataProvider {
 
     private static MarketQuote parse(String raw) {
         String[] c = raw.split(",", -1);
-        if (c.length != 5) throw new PricingException("expected 5 columns, found " + c.length, "provide exactly one of yield or cleanPrice");
+        if (c.length != 5) {
+            throw new PricingException(
+                    "marketData",
+                    "expected 5 columns, found " + c.length
+            );
+        }
         try {
             return new MarketQuote(c[0], number(c[1], "yield"), number(c[2], "clean_price"),
                     Instant.parse(c[3].trim()), c[4]);

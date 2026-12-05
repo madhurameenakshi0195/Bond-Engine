@@ -15,7 +15,10 @@ public final class ElasticityAnalyzer {
     public Scenario simulate(BondTerms t, LocalDate settle, double baseYield, double newYield,
                              double baseQuantity, double demandElasticity) {
         if (!Double.isFinite(demandElasticity) || !Double.isFinite(baseQuantity) || baseQuantity < 0)
-            throw new PricingException("baseQuantity must be >= 0 and elasticity finite", "provide exactly one of yield or cleanPrice");
+            throw new PricingException(
+                    "baseQuantity",
+                    "baseQuantity must be >= 0 and elasticity finite"
+            );
 
         PricingResult base = engine.priceFromYield(t, settle, baseYield);
         PricingResult shocked = engine.priceFromYield(t, settle, newYield);

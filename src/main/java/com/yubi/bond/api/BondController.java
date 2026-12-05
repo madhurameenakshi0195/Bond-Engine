@@ -45,7 +45,11 @@ public class BondController {
     /** Body: array of items. Per-item errors are returned in place; they never fail the batch. */
     @PostMapping("/price/batch")
     public List<BatchPricer.Outcome> priceBatch(@RequestBody List<BatchPricer.Item> items) {
-        if (items.size() > MAX_BATCH) throw new PricingException("batch limited to " + MAX_BATCH + " items", "provide exactly one of yield or cleanPrice");
+        if (items.size() > MAX_BATCH)
+            throw new PricingException(
+                    "items",
+                    "batch limited to " + MAX_BATCH + " items"
+            );
         return batch.priceAll(items);
     }
 
