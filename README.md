@@ -6,6 +6,7 @@ cash-flow schedules, clean/dirty/accrued, yield <-> price solving, duration/conv
 DV01 + yield-shift ladder, price elasticity of demand, batch pricing and CSV market data.
 
 ## Run (one command, needs only Docker)
+The first run downloads the base Java image (about 200 MB, time depends on your network). Once cached, make run builds and runs end to end in about 4 seconds.
 
 ```bash
 make run
@@ -29,7 +30,7 @@ README.md  SUBMISSION.md  Dockerfile  Makefile  pom.xml
 src/main/java/com/yubi/bond/
     core/   pricing engine, schedules, day counts, risk, elasticity, batch, market data
     api/    REST controller + field-level error mapping
-src/test/java/com/yubi/bond/    <- the test suite ("tests/" equivalent; Maven standard layout)
+tests/java/com/yubi/bond/    <- the test suite ("tests/" equivalent; Maven standard layout)
 data/       sample_bonds.csv, market_data.csv
 ```
 
