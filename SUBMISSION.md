@@ -1,8 +1,8 @@
 # Problem 1 – High-Precision Bond Pricing Engine
 **Candidate Name:** Madhura Meenakshi C
-**Institution & Roll Identifier:** VIT Bhopal University| [23BEY10070]
+**Institution & Roll Identifier:** VIT Bhopal University| 23BEY10070
 **GitHub Repository Link:** https://github.com/madhurameenakshi0195/Bond-Engine
-**Target Commit Hash:** []
+**Target Commit Hash:** 795af5946a37d8afb9d2dedcda521696ca9f1f1a
 
 ## 1. Problem Definition
 Given a bond's term sheet (face value, coupon, frequency, day count, business-day rule, dates), the engine should produce a price, accrued interest, yield and risk numbers. Two things mattered most: the same input must always give the same output, and bad input must be rejected with a clear reason, never a crash.
