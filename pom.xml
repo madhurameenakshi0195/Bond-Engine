@@ -37,6 +37,7 @@
 
   <build>
     <finalName>bond-engine</finalName>
+    <testSourceDirectory>tests/java</testSourceDirectory>
     <plugins>
       <plugin>
         <groupId>org.springframework.boot</groupId>
