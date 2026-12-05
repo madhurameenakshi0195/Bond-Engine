@@ -12,6 +12,10 @@ public final class Demo {
     public static void main(String[] args) throws Exception {
         Path csv = Path.of(args.length > 0 ? args[0] : "data/sample_bonds.csv");
         List<BatchPricer.Item> items = readCsv(csv);
+        if (items.isEmpty()) {
+            System.out.println("No valid bonds found in " + csv + " (see skipped lines above).");
+            return;
+        }
         PricingEngine engine = new PricingEngine();
         BatchPricer batch = new BatchPricer(engine);
 
@@ -43,7 +47,7 @@ public final class Demo {
                     p.principal().setScale(2, java.math.RoundingMode.HALF_EVEN));
         }
         marketData(engine, items);
-        benchmark();
+        if (!(args.length > 1 && args[1].equals("--no-bench"))) benchmark();
     }
 
     // ------------------------------------------------------------------ market data
@@ -185,15 +189,23 @@ public final class Demo {
     private static List<BatchPricer.Item> readCsv(Path path) throws Exception {
         List<String> lines = Files.readAllLines(path);
         List<BatchPricer.Item> items = new ArrayList<>();
-        for (String line : lines.subList(1, lines.size())) {
+        for (int n = 1; n < lines.size(); n++) {          // line 0 is the header
+            String line = lines.get(n);
             if (line.isBlank()) continue;
-            String[] c = line.split(",");
-            BondTerms t = new BondTerms(new BigDecimal(c[1]), new BigDecimal(c[2]), Integer.parseInt(c[3]),
-                    LocalDate.parse(c[4]), LocalDate.parse(c[5]), DayCount.valueOf(c[6]),
-                    BusinessDayConvention.valueOf(c[7]), Set.of());
-            double v = Double.parseDouble(c[10]);
-            boolean isYield = c[9].equals("YIELD");
-            items.add(new BatchPricer.Item(c[0], t, LocalDate.parse(c[8]), isYield ? v : null, isYield ? null : v));
+            try {
+                String[] c = line.split(",");
+                BondTerms t = new BondTerms(new BigDecimal(c[1].trim()), new BigDecimal(c[2].trim()),
+                        Integer.parseInt(c[3].trim()), LocalDate.parse(c[4].trim()), LocalDate.parse(c[5].trim()),
+                        DayCount.valueOf(c[6].trim()), BusinessDayConvention.valueOf(c[7].trim()), Set.of());
+                double v = Double.parseDouble(c[10].trim());
+                boolean isYield = c[9].trim().equals("YIELD");
+                items.add(new BatchPricer.Item(c[0].trim(), t, LocalDate.parse(c[8].trim()),
+                        isYield ? v : null, isYield ? null : v));
+            } catch (Exception e) {                        // bad row: report it and keep going
+                String reason = e instanceof PricingException pe ? "[field: " + pe.field() + "] " + pe.getMessage()
+                        : e.getClass().getSimpleName() + ": " + e.getMessage();
+                System.out.println("skipped line " + (n + 1) + ": " + reason);
+            }
         }
         return items;
     }
